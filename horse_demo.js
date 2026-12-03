@@ -3,6 +3,7 @@
 //   WASD / arrow keys  move (relative to the camera)
 //   Space              jump
 //   Mouse drag         orbit the camera, scroll to zoom
+//   F                  fullscreen on/off
 // =============================================================================
 
 const canvas = document.querySelector("canvas");
@@ -47,24 +48,6 @@ const mover = platforms[5];
 const moverStart = mover.position.clone();
 const goal = platforms[platforms.length - 1];
 
-// A plain 2D plane floating in space — just a polygon, no thickness.
-scene.add(
-  new Polygon(
-    [
-      [-4, 3, -6],
-      [-4, 6, -6],
-      [-1, 6, -6],
-      [-1, 3, -6],
-    ],
-    {
-      fill: "rgba(255,255,255,0.6)",
-      stroke: "#333",
-      lineWidth: 2,
-      shade: false,
-    },
-  ),
-);
-
 let castle;
 loadOBJ("assets/Castle.obj").then((m) => {
   castle = m;
@@ -85,6 +68,8 @@ const player = {
   footRadius: 0.4, // how far past a platform edge you can still stand
   model: new Box({ width: 1, height: 1, depth: 1, fill: "#e74c3c", stroke: "rgba(0,0,0,0.35)" }),
   modelFacing: 0, // which way the model's nose points: 0 = +Z, 90 = +X
+  heading: 0, // direction the player currently faces, in degrees (0 = +Z)
+  targetHeading: 0, // direction it's turning toward
 };
 player.model.position = player.position; // same Point object → model follows
 scene.add(player.model);
@@ -109,7 +94,7 @@ function setPlayerModel(mesh, { height, facing = 0 }) {
   scene.add(mesh);
 }
 
-loadOBJ("Horse.obj", { stroke: false })
+loadOBJ("assets/Horse.obj", { stroke: false })
   .then((horse) => setPlayerModel(horse, { height: 2, facing: 90 })) // nose points +X in Blender
   .catch((e) =>
     console.warn("Could not load Horse.obj — are you using a local server?", e),
@@ -129,14 +114,16 @@ const keys = new Set();
 addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+  if (e.code === "KeyF" && !e.repeat) scene.toggleFullscreen(); // F = fullscreen on/off
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 const down = (...codes) => codes.some((c) => keys.has(c));
 
 // ---- game logic -------------------------------------------------------------
 const SPEED = 6;
-const JUMP = 11;
+const JUMP = 14;
 const GRAVITY = 28;
+const TURN_SPEED = 12; // how quickly the player turns to face where it walks (higher = snappier)
 let time = 0;
 let won = false;
 
@@ -181,11 +168,16 @@ function update(dt) {
   if (len > 0) {
     velocity.x = (mx / len) * SPEED;
     velocity.z = (mz / len) * SPEED;
-    // Face the movement direction (minus the way the model faces by default).
-    player.model.rotation.y = Math.atan2(mx, mz) / DEG - player.modelFacing;
+    player.targetHeading = Math.atan2(mx, mz) / DEG;
   } else {
     velocity.x = velocity.z = 0;
   }
+
+  // Turn smoothly toward the target heading, the short way around (-180..180).
+  const diff = ((((player.targetHeading - player.heading) % 360) + 540) % 360) - 180;
+  player.heading += diff * (1 - Math.exp(-TURN_SPEED * dt));
+  // modelFacing corrects for which way the model points in Blender.
+  player.model.rotation.y = player.heading - player.modelFacing;
 
   if (ground && down("Space")) velocity.y = JUMP;
   velocity.y -= GRAVITY * dt;
@@ -282,7 +274,7 @@ function drawHud() {
 // ---- main loop --------------------------------------------------------------
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(1 / 30, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(1 / 30, (now - last) / 1000)); // never negative
   last = now;
 
   update(dt);

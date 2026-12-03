@@ -1,8 +1,12 @@
 # canvas3d
 
-A tiny 3D renderer built on the plain Canvas 2D API. It has no dependencies and no build step: open `index.html` in a browser.
+A tiny 3D engine for the browser. It has no dependencies and no build step: open `index.html` in a browser.
 
-`3d.js` is the engine. `main.js` is a demo platformer that uses it.
+* `3d.js` is the engine.
+* `main.js` is a minimal scene: fly a point around the castle, and press Tab to switch cameras.
+* `horse_demo.js` is the platformer.
+
+`index.html` loads one of the two demos. Change its `<script src>` to switch between them.
 
 ## Quick start
 
@@ -56,7 +60,15 @@ frame();
 
 Points can be given as `new Point(x, y, z)`, `[x, y, z]` or `{x, y, z}`.
 
-**Style options:** `fill`, `stroke`, `lineWidth`, `cull` (hide back faces), `shade` (`false` ignores lighting), `depthBias` (positive draws as if closer to the camera).
+**Style options:**
+
+* `fill`, `stroke` and `lineWidth`.
+* `cull`: the face only has a front side. This is used for lighting.
+* `shade`: `false` ignores lighting.
+* `depthBias`: canvas renderer only. A positive value draws the face as if it were closer to the camera.
+* A fill color with alpha, such as `rgba(...)`, makes the face see-through.
+
+**Changing a mesh's faces or colors after it's in the scene:** call `mesh.changed()`. The WebGL renderer uploads each mesh to the GPU once and reuses it. Moving, rotating or scaling a mesh doesn't need this.
 
 ## Pen API (drawn on the next frame only, like `ctx`)
 
@@ -72,18 +84,24 @@ scene.stroke("black");
 
 ## Scene options
 
+* `new Scene(canvas, { renderer: "webgl" })` is the default. The other choice is `"canvas"` (see Renderers). If WebGL isn't available, the scene falls back to `"canvas"` automatically. `scene.renderer` tells you which one is in use.
+* `scene.ctx` is a 2D context for HUD text and shapes. Draw on it **after** `scene.drawFrom(camera)`. With WebGL it belongs to a transparent canvas laid over the 3D canvas, and it's cleared every frame.
 * `scene.background`: a color, or `null` for transparent.
 * `scene.shading`: `false` gives completely flat colors. The default is simple directional light, so the sides of a box can be told apart.
 * `scene.lightDirection` and `scene.ambient` set the light's direction and the minimum brightness.
 
-## Limitations
+## Renderers
 
-The renderer uses the painter's algorithm: it sorts faces by depth and draws them back to front. There is no per-pixel depth buffer. Two things follow from this:
+**WebGL (the default)** uses the graphics card's depth buffer.
 
-* Big faces can sort wrong. This is why platforms split into 1-unit tiles.
-* Faces that cut through each other can't be drawn correctly.
+* Every pixel shows whatever is truly nearest, so faces that overlap or cut through each other always draw correctly.
+* Meshes are sent to the GPU once, then only their position, rotation and scale change each frame. Large models like the horse and the castle stay fast.
+* See-through faces are drawn last, sorted back to front.
 
-For a simple platformer this works well.
+**Canvas (`renderer: "canvas"`)** is the original Canvas 2D renderer.
+
+* It sorts whole faces back to front (the painter's algorithm) and draws them with `ctx.fill()`.
+* Faces that cut through each other can't be drawn correctly, and big faces can sort wrong. This is why platforms split into 1-unit tiles and the `depthBias` / `fixSeams` options exist.
 
 ## Loading .obj models from Blender
 

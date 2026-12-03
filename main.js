@@ -4,6 +4,7 @@
 //   Space / Shift up / down
 //   Mouse drag    orbit, scroll to zoom
 //   Tab           switch between the follow camera and a fixed castle camera
+//   F             fullscreen on/off
 // (The platformer demo lives in horse_demo.js.)
 // =============================================================================
 
@@ -44,6 +45,7 @@ addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "Space" || e.code === "Tab") e.preventDefault();
   if (e.code === "Tab" && !e.repeat) switchCamera();
+  if (e.code === "KeyF" && !e.repeat) scene.toggleFullscreen(); // F = fullscreen on/off
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 const down = (...codes) => codes.some((c) => keys.has(c));
@@ -52,7 +54,7 @@ const SPEED = 20; // units per second
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(1 / 30, (now - last) / 1000);
+  const dt = Math.max(0, Math.min(1 / 30, (now - last) / 1000)); // never negative
   last = now;
 
   const f = camera.flatForward, r = camera.flatRight;
